@@ -4,7 +4,7 @@ Web tĩnh (HTML / CSS / JS thuần) giúp chơi board game **Avalon** nhanh hơn
 
 ## Tính năng hiện tại
 - **Tạo phòng & Danh sách phòng realtime** (người tạo phòng là **Host**).
-- **Nhập tên khi vào phòng**, tự lưu phiên trên trình duyệt: lỡ tắt màn hình, refresh hoặc rớt mạng đột ngột thì mở lại web sẽ **tự động vào lại đúng phòng cũ** (kể cả Host).
+- **Nhập tên khi vào phòng** — mỗi tab là **1 người chơi riêng** (tiện mở nhiều tab trên 1 máy để test; thoát ra thì chỉ cần mở lại web vào phòng đặt tên lại).
 - **2 nút điều khiển chỉ dành cho Host**:
   - **Bỏ phiếu lập đội**: Tất cả người chơi cùng chuyển sang màn hình **Chấp thuận / Từ chối**. Đủ phiếu sẽ hiện popup **Lập đội thành công** (khi `Chấp thuận > Từ chối`) hoặc **Lập đội thất bại**. Chỉ hiện kết quả thành công/thất bại, ẩn toàn bộ số phiếu và người chọn.
   - **Làm nhiệm vụ**: Host chọn checklist những người tham gia rồi bấm **OK**. Chỉ những người được chọn mới thấy 2 nút **Thành công / Không thành công**. Có ít nhất 1 phiếu *Không thành công* → **Nhiệm vụ thất bại**; tất cả thành công → **Nhiệm vụ thành công**. Ẩn số phiếu và người chọn.

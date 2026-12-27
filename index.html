@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Avalon Vote — Bỏ phiếu lập đội &amp; làm nhiệm vụ</title>
+  <meta name="description" content="Web bỏ phiếu realtime cho board game Avalon — thay thế token lập đội và thẻ nhiệm vụ, không cần xào bài." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">⚔</span>
+        <div>
+          <div class="brand-title">Avalon Vote</div>
+          <div class="brand-sub">Bỏ phiếu realtime</div>
+        </div>
+      </div>
+      <div id="conn-badge" class="conn-badge conn-connecting" role="status" aria-live="polite">
+        <span class="conn-dot"></span>
+        <span id="conn-text">Đang kết nối...</span>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-content">
+      <!-- Screen: Setup Notice (only if Firebase config is not filled in) -->
+      <section id="screen-setup" class="screen hidden">
+        <div class="card setup-card">
+          <div class="setup-icon" aria-hidden="true">⚙️</div>
+          <h1 class="card-title">Chưa cấu hình Firebase</h1>
+          <p class="muted">
+            Để dùng danh sách phòng realtime và tự kết nối lại khi mất mạng trên GitHub Pages,
+            bạn cần dán cấu hình Firebase Realtime Database vào file
+            <code>firebase-config.js</code>.
+          </p>
+          <ol class="setup-steps">
+            <li>Vào <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console</a> → tạo project miễn phí.</li>
+            <li>Mở <strong>Realtime Database</strong> → Create Database (chọn khu vực Singapore nếu có).</li>
+            <li>Trong <strong>Project Settings</strong> → thêm Web App (<code>&lt;/&gt;</code>) và copy <code>firebaseConfig</code>.</li>
+            <li>Dán vào file <code>firebase-config.js</code> rồi tải lại trang.</li>
+          </ol>
+          <p class="muted small">
+            Xem hướng dẫn chi tiết từng bước (bao gồm Rules để database không hết hạn sau 30 ngày) trong file <code>README.md</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- Screen: Lobby -->
+      <section id="screen-lobby" class="screen hidden">
+        <div class="card hero-card">
+          <h1 class="hero-title">Bỏ phiếu nhanh, khỏi xào thẻ</h1>
+          <p class="muted">
+            Tạo phòng mới làm Host hoặc bấm vào phòng đang mở để tham gia. Lỡ rớt mạng hoặc tắt màn hình vẫn tự vào lại được.
+          </p>
+          <button id="btn-open-create" class="btn btn-primary btn-lg btn-block" type="button">
+            <span>＋</span> Tạo phòng mới
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <h2 class="section-title">Danh sách phòng</h2>
+            <span id="room-count-pill" class="pill">0 phòng</span>
+          </div>
+          <div id="rooms-list" class="rooms-list">
+            <div class="empty-state">Đang tải danh sách phòng...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen: Room -->
+      <section id="screen-room" class="screen hidden">
+        <!-- Room header card -->
+        <div class="card room-header-card">
+          <div class="room-header-top">
+            <div class="room-title-wrap">
+              <div class="room-label">Phòng chơi</div>
+              <h1 id="room-name" class="room-name">—</h1>
+            </div>
+            <div class="room-header-actions">
+              <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">Rời phòng</button>
+              <button id="btn-close-room" class="btn btn-danger-outline btn-sm hidden" type="button">Đóng phòng</button>
+            </div>
+          </div>
+          <div class="room-meta">
+            <span id="role-badge" class="pill pill-member">Thành viên</span>
+            <span id="room-status-pill" class="pill pill-idle">Đang chờ</span>
+            <span id="player-count-pill" class="pill">0 người</span>
+          </div>
+        </div>
+
+        <!-- Idle Action Panel (2 main buttons) -->
+        <div id="panel-idle" class="card action-card">
+          <h2 class="section-title center">Chọn hành động</h2>
+          <p id="idle-hint" class="muted center small">
+            Chỉ Host mới thao tác được 2 nút bên dưới.
+          </p>
+          <div class="dual-actions">
+            <button id="btn-start-team-vote" class="btn btn-action btn-team" type="button">
+              <span class="action-icon" aria-hidden="true">⚖</span>
+              <span class="action-label">Bỏ phiếu lập đội</span>
+              <span class="action-desc">Tất cả mọi người cùng chọn</span>
+            </button>
+            <button id="btn-start-quest" class="btn btn-action btn-quest" type="button">
+              <span class="action-icon" aria-hidden="true">🛡</span>
+              <span class="action-label">Làm nhiệm vụ</span>
+              <span class="action-desc">Chọn người đi làm nhiệm vụ</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quest Select Checklist (Host only interactive; others wait) -->
+        <div id="panel-quest-select" class="card action-card hidden">
+          <div class="section-head">
+            <h2 class="section-title">Chọn người làm nhiệm vụ</h2>
+            <span id="quest-select-count" class="pill pill-gold">Đã chọn: 0</span>
+          </div>
+
+          <div id="quest-select-host-view">
+            <p class="muted small">Đánh dấu những người sẽ tham gia nhiệm vụ này rồi bấm OK.</p>
+            <div id="quest-checklist" class="checklist"></div>
+            <div class="inline-actions">
+              <button id="btn-cancel-select" class="btn btn-ghost" type="button">Huỷ</button>
+              <button id="btn-confirm-quest" class="btn btn-primary" type="button" disabled>OK — Gửi nhiệm vụ</button>
+            </div>
+          </div>
+
+          <div id="quest-select-wait-view" class="wait-box hidden">
+            <div class="spinner" aria-hidden="true"></div>
+            <p class="wait-title">Host đang chọn đội làm nhiệm vụ...</p>
+            <p class="muted small">Vui lòng chờ giây lát.</p>
+          </div>
+        </div>
+
+        <!-- Voting Panel (used for both Team Vote & Quest Vote) -->
+        <div id="panel-voting" class="card action-card hidden">
+          <div class="section-head">
+            <h2 id="voting-title" class="section-title">Bỏ phiếu</h2>
+            <span id="voting-progress" class="pill pill-gold">0 / 0</span>
+          </div>
+
+          <p id="voting-subtitle" class="muted small"></p>
+
+          <!-- Buttons when user is eligible and hasn't voted -->
+          <div id="voting-buttons" class="vote-buttons hidden">
+            <button id="btn-vote-positive" class="btn btn-vote btn-approve" type="button">
+              <span class="vote-icon" aria-hidden="true">✓</span>
+              <span id="btn-vote-positive-label" class="vote-label">Chấp thuận</span>
+            </button>
+            <button id="btn-vote-negative" class="btn btn-vote btn-reject" type="button">
+              <span class="vote-icon" aria-hidden="true">✕</span>
+              <span id="btn-vote-negative-label" class="vote-label">Từ chối</span>
+            </button>
+          </div>
+
+          <!-- Waiting box after voting or if not on quest team -->
+          <div id="voting-wait" class="wait-box hidden">
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="voting-wait-title" class="wait-title">Đã ghi nhận phiếu của bạn</p>
+            <p id="voting-wait-sub" class="muted small">Đang chờ những người còn lại hoàn tất...</p>
+          </div>
+
+          <div id="voting-host-controls" class="host-inline-bar hidden">
+            <button id="btn-cancel-vote" class="btn btn-ghost btn-sm" type="button">Huỷ lượt bỏ phiếu này</button>
+          </div>
+        </div>
+
+        <!-- Players List -->
+        <div class="card">
+          <div class="section-head">
+            <h2 class="section-title">Người chơi trong phòng</h2>
+            <span id="online-count-text" class="muted small">0 online</span>
+          </div>
+          <div id="players-list" class="players-list"></div>
+          <p class="muted tiny tip-line">
+            Mẹo: Nếu ai đó rớt mạng đột ngột, chấm tròn sẽ chuyển sang xám — chỉ cần mở lại trang web là tự động vào lại phòng cũ.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Create Room -->
+  <div id="modal-create" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-create-title">
+    <div class="modal-card">
+      <h2 id="modal-create-title" class="modal-title">Tạo phòng mới</h2>
+      <p class="muted small">Bạn sẽ là Host của phòng này.</p>
+      <form id="form-create-room" class="modal-form">
+        <label class="field">
+          <span class="field-label">Tên của bạn <span class="req">*</span></span>
+          <input id="input-create-name" class="input" type="text" maxlength="24" placeholder="Ví dụ: Minh" autocomplete="nickname" required />
+        </label>
+        <label class="field">
+          <span class="field-label">Tên phòng (tuỳ chọn)</span>
+          <input id="input-create-room" class="input" type="text" maxlength="32" placeholder="Ví dụ: Bàn Avalon cuối tuần" />
+        </label>
+        <div class="inline-actions">
+          <button id="btn-cancel-create" class="btn btn-ghost" type="button">Huỷ</button>
+          <button class="btn btn-primary" type="submit">Tạo phòng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Join Room -->
+  <div id="modal-join" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-join-title">
+    <div class="modal-card">
+      <h2 id="modal-join-title" class="modal-title">Vào phòng</h2>
+      <p id="join-room-subtitle" class="muted small">Nhập tên hiển thị của bạn.</p>
+      <form id="form-join-room" class="modal-form">
+        <label class="field">
+          <span class="field-label">Tên của bạn <span class="req">*</span></span>
+          <input id="input-join-name" class="input" type="text" maxlength="24" placeholder="Ví dụ: Lan" autocomplete="nickname" required />
+        </label>
+        <div class="inline-actions">
+          <button id="btn-cancel-join" class="btn btn-ghost" type="button">Huỷ</button>
+          <button class="btn btn-primary" type="submit">Vào phòng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Result Popup (Strictly hides counts & voter names) -->
+  <div id="modal-result" class="modal-backdrop modal-result-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div id="result-card" class="modal-card result-card">
+      <div id="result-icon" class="result-icon" aria-hidden="true">✓</div>
+      <div id="result-kicker" class="result-kicker">Kết quả</div>
+      <h2 id="result-title" class="result-title">Lập đội thành công</h2>
+      <p id="result-note" class="muted small"></p>
+      <div id="result-host-actions" class="result-actions hidden">
+        <button id="btn-result-continue" class="btn btn-primary btn-lg btn-block" type="button">
+          Quay lại màn hình chính
+        </button>
+      </div>
+      <p id="result-wait-host" class="muted small hidden">Đang chờ Host bấm quay lại...</p>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Firebase Compat SDK (works both on GitHub Pages and local file://) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

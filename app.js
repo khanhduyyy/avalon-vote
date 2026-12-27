@@ -13,9 +13,13 @@
     quest: "quest"
   };
 
+  const STALE_ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 giờ
+
   const state = {
     db: null,
     connected: false,
+    serverTimeOffset: 0,
+    cleanupAttemptedIds: new Set(),
     clientId: generateClientId(),
     playerName: "",
     activeRoomId: "",
@@ -221,6 +225,10 @@
 
   /* -------------------- Connection & Presence -------------------- */
   function setupConnectionListener() {
+    state.db.ref(".info/serverTimeOffset").on("value", (snap) => {
+      state.serverTimeOffset = Number(snap.val()) || 0;
+    });
+
     const connRef = state.db.ref(".info/connected");
     connRef.on("value", (snap) => {
       const isConnected = snap.val() === true;
@@ -292,10 +300,50 @@
     );
   }
 
+  function getRoomLastActivity(room) {
+    let latest = Number(room.createdAt) || 0;
+    const action = room.currentAction;
+    if (action && typeof action === "object") {
+      latest = Math.max(latest, Number(action.startedAt) || 0, Number(action.finishedAt) || 0);
+    }
+    if (room.players && typeof room.players === "object") {
+      for (const p of Object.values(room.players)) {
+        if (!p || typeof p !== "object") continue;
+        latest = Math.max(latest, Number(p.lastSeen) || 0, Number(p.joinedAt) || 0);
+      }
+    }
+    return latest;
+  }
+
   function renderLobby() {
-    const entries = Object.entries(state.roomsCache || {})
-      .filter(([, room]) => room && typeof room === "object")
-      .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+    const nowMs = Date.now() + state.serverTimeOffset;
+    const rawEntries = Object.entries(state.roomsCache || {})
+      .filter(([, room]) => room && typeof room === "object");
+
+    const entries = [];
+    for (const [roomId, room] of rawEntries) {
+      const players = room.players ? Object.values(room.players) : [];
+      const onlineCount = players.filter((p) => p && p.online).length;
+      const lastActivity = getRoomLastActivity(room);
+      const isStale =
+        onlineCount === 0 &&
+        roomId !== state.activeRoomId &&
+        lastActivity > 0 &&
+        nowMs - lastActivity > STALE_ROOM_TTL_MS;
+
+      if (isStale) {
+        if (state.connected && state.db && !state.cleanupAttemptedIds.has(roomId)) {
+          state.cleanupAttemptedIds.add(roomId);
+          state.db.ref(`rooms/${roomId}`).remove().catch(() => {
+            state.cleanupAttemptedIds.delete(roomId);
+          });
+        }
+        continue;
+      }
+      entries.push([roomId, room]);
+    }
+
+    entries.sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
 
     el.roomCountPill.textContent = `${entries.length} phòng`;
 
@@ -310,7 +358,6 @@
       const totalCount = players.length;
       const onlineCount = players.filter((p) => p && p.online).length;
       const statusInfo = getRoomStatusLabel(room.currentAction);
-      const isMyRoom = room.players && room.players[state.clientId];
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -323,7 +370,7 @@
             <span class="pill ${statusInfo.cls}">${statusInfo.text}</span>
           </div>
         </div>
-        <div class="room-item-arrow">${isMyRoom ? "Vào lại →" : "Tham gia →"}</div>
+        <div class="room-item-arrow">Tham gia →</div>
       `;
       btn.addEventListener("click", () => onRoomCardClick(roomId, room));
       el.roomsList.appendChild(btn);

@@ -495,19 +495,16 @@ body {
 
 .room-item {
   width: 100%;
-  text-align: left;
   background: var(--surface-2);
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  padding: 13px 14px;
   color: var(--text);
-  font-family: inherit;
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+  gap: 8px;
+  padding-right: 10px;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .room-item:hover {
@@ -515,7 +512,24 @@ body {
   background: #233152;
 }
 
-.room-item:active {
+.room-item-enter {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  padding: 13px 6px 13px 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.room-item-enter:active {
   transform: scale(0.99);
 }
 
@@ -548,6 +562,29 @@ body {
   font-size: 0.84rem;
   color: var(--gold);
   white-space: nowrap;
+}
+
+.btn-room-delete {
+  appearance: none;
+  flex-shrink: 0;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 7px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.btn-room-delete:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+
+.btn-room-delete:active {
+  transform: scale(0.96);
 }
 
 .empty-state {

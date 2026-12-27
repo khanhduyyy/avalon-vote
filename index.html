@@ -2,7 +2,11 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>Avalon Vote — Bỏ phiếu lập đội &amp; làm nhiệm vụ</title>
   <meta name="description" content="Web bỏ phiếu realtime cho board game Avalon — thay thế token lập đội và thẻ nhiệm vụ, không cần xào bài." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -194,11 +198,11 @@
       <form id="form-create-room" class="modal-form">
         <label class="field">
           <span class="field-label">Tên của bạn <span class="req">*</span></span>
-          <input id="input-create-name" class="input" type="text" maxlength="24" placeholder="Ví dụ: Minh" autocomplete="nickname" required />
+          <input id="input-create-name" class="input" type="text" maxlength="24" placeholder="Ví dụ: Minh" autocomplete="nickname" autocapitalize="words" enterkeyhint="next" required />
         </label>
         <label class="field">
           <span class="field-label">Tên phòng (tuỳ chọn)</span>
-          <input id="input-create-room" class="input" type="text" maxlength="32" placeholder="Ví dụ: Bàn Avalon cuối tuần" />
+          <input id="input-create-room" class="input" type="text" maxlength="32" placeholder="Ví dụ: Bàn Avalon cuối tuần" autocapitalize="sentences" enterkeyhint="go" />
         </label>
         <div class="inline-actions">
           <button id="btn-cancel-create" class="btn btn-ghost" type="button">Huỷ</button>
@@ -216,7 +220,7 @@
       <form id="form-join-room" class="modal-form">
         <label class="field">
           <span class="field-label">Tên của bạn <span class="req">*</span></span>
-          <input id="input-join-name" class="input" type="text" maxlength="24" placeholder="Ví dụ: Lan" autocomplete="nickname" required />
+          <input id="input-join-name" class="input" type="text" maxlength="24" placeholder="Ví dụ: Lan" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required />
         </label>
         <div class="inline-actions">
           <button id="btn-cancel-join" class="btn btn-ghost" type="button">Huỷ</button>

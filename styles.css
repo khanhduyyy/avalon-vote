@@ -484,6 +484,50 @@ body {
   font-weight: 700;
 }
 
+.countdown-banner {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(226, 185, 76, 0.14);
+  border: 1px solid rgba(226, 185, 76, 0.5);
+  color: #fde68a;
+  font-size: 0.96rem;
+  font-weight: 700;
+  animation: pulseBorder 1s ease-in-out infinite;
+}
+
+.countdown-banner strong {
+  font-size: 1.18rem;
+  color: #fff;
+}
+
+@keyframes pulseBorder {
+  0%, 100% { border-color: rgba(226, 185, 76, 0.45); }
+  50% { border-color: rgba(226, 185, 76, 0.95); }
+}
+
+.btn-undo {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  min-height: 48px;
+  margin-top: 10px;
+}
+
+.btn-undo.is-urgent {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fffbeb;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.22);
+}
+
+@media (hover: hover) {
+  .btn-undo:hover:not(:disabled) {
+    background: rgba(245, 158, 11, 0.24);
+  }
+}
+
 .spinner {
   width: 34px;
   height: 34px;

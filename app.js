@@ -359,21 +359,39 @@
       const onlineCount = players.filter((p) => p && p.online).length;
       const statusInfo = getRoomStatusLabel(room.currentAction);
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "room-item";
-      btn.innerHTML = `
-        <div class="room-item-main">
-          <div class="room-item-name">${escapeHtml(room.name || "Phòng Avalon")}</div>
-          <div class="room-item-meta">
-            <span>${totalCount} người (${onlineCount} online)</span>
-            <span class="pill ${statusInfo.cls}">${statusInfo.text}</span>
+      const roomNameText = room.name || "Phòng Avalon";
+      const item = document.createElement("div");
+      item.className = "room-item";
+      item.innerHTML = `
+        <button type="button" class="room-item-enter">
+          <div class="room-item-main">
+            <div class="room-item-name">${escapeHtml(roomNameText)}</div>
+            <div class="room-item-meta">
+              <span>${totalCount} người (${onlineCount} online)</span>
+              <span class="pill ${statusInfo.cls}">${statusInfo.text}</span>
+            </div>
           </div>
-        </div>
-        <div class="room-item-arrow">Tham gia →</div>
+          <div class="room-item-arrow">Vào →</div>
+        </button>
+        <button type="button" class="btn-room-delete" title="Xoá phòng" aria-label="Xoá phòng ${escapeHtml(roomNameText)}">Xoá</button>
       `;
-      btn.addEventListener("click", () => onRoomCardClick(roomId, room));
-      el.roomsList.appendChild(btn);
+      item.querySelector(".room-item-enter").addEventListener("click", () => onRoomCardClick(roomId, room));
+      item.querySelector(".btn-room-delete").addEventListener("click", () => handleDeleteRoomFromLobby(roomId, roomNameText));
+      el.roomsList.appendChild(item);
+    }
+  }
+
+  async function handleDeleteRoomFromLobby(roomId, roomName) {
+    if (!state.db || !roomId) return;
+    const ok = window.confirm(`Xoá vĩnh viễn phòng "${roomName}" và toàn bộ dữ liệu bên trong?`);
+    if (!ok) return;
+
+    try {
+      await state.db.ref(`rooms/${roomId}`).remove();
+      showToast(`Đã xoá phòng "${roomName}".`, "success");
+    } catch (err) {
+      console.error("Delete room error:", err);
+      showToast("Không xoá được phòng. Hãy thử lại.", "error");
     }
   }
 
@@ -1153,7 +1171,7 @@
 
   async function handleCloseRoom() {
     if (!isHost() || !state.activeRoomId) return;
-    if (!window.confirm("Đóng và xoá phòng này cho tất cả mọi người?")) return;
+    if (!window.confirm("Xoá vĩnh viễn phòng này và toàn bộ dữ liệu bên trong?")) return;
 
     const roomId = state.activeRoomId;
     state.leavingIntentionally = true;
@@ -1161,10 +1179,10 @@
 
     try {
       await state.db.ref(`rooms/${roomId}`).remove();
-      showToast("Đã đóng phòng.");
+      showToast("Đã xoá phòng và toàn bộ dữ liệu.", "success");
     } catch (err) {
       console.error("Close room error:", err);
-      showToast("Không thể đóng phòng.", "error");
+      showToast("Không thể xoá phòng.", "error");
     } finally {
       cleanupLocalRoomState();
       showScreen("lobby");

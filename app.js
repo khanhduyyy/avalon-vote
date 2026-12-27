@@ -14,6 +14,7 @@
   };
 
   const STALE_ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 giờ
+  const FINALIZE_DELAY_MS = 3000; // 3 giây chờ hoàn tác sau khi đủ phiếu
 
   const state = {
     db: null,
@@ -36,6 +37,12 @@
     lastActionIdSeen: null,
     lastResultIdSeen: null,
     isSubmittingVote: false,
+    isUndoingVote: false,
+    myVoteKey: null,
+    myVoteActionId: null,
+    countdownActionId: null,
+    finalizeDeadline: 0,
+    countdownInterval: null,
     finalizeTimer: null,
     leavingIntentionally: false
   };
@@ -85,6 +92,9 @@
     votingWait: document.getElementById("voting-wait"),
     votingWaitTitle: document.getElementById("voting-wait-title"),
     votingWaitSub: document.getElementById("voting-wait-sub"),
+    votingCountdown: document.getElementById("voting-countdown"),
+    votingCountdownSec: document.getElementById("voting-countdown-sec"),
+    btnUndoVote: document.getElementById("btn-undo-vote"),
     votingHostControls: document.getElementById("voting-host-controls"),
     btnCancelVote: document.getElementById("btn-cancel-vote"),
 
@@ -207,6 +217,7 @@
 
     el.btnVotePositive.addEventListener("click", () => handleVoteChoice("positive"));
     el.btnVoteNegative.addEventListener("click", () => handleVoteChoice("negative"));
+    el.btnUndoVote.addEventListener("click", handleUndoVote);
     el.btnCancelVote.addEventListener("click", handleCancelAction);
 
     el.btnResultContinue.addEventListener("click", handleResultContinue);
@@ -570,8 +581,7 @@
   }
 
   function unsubscribeRoom() {
-    clearTimeout(state.finalizeTimer);
-    state.finalizeTimer = null;
+    cancelFinalizeCountdown();
     cancelPresence();
     if (state.roomRef) {
       state.roomRef.off();
@@ -587,6 +597,9 @@
     state.lastActionIdSeen = null;
     state.lastResultIdSeen = null;
     state.isSubmittingVote = false;
+    state.isUndoingVote = false;
+    state.myVoteKey = null;
+    state.myVoteActionId = null;
     toggleModal(el.modalResult, false);
   }
 
@@ -624,12 +637,20 @@
     if (status === ROOM_STATUS.voting && action.id && action.id !== state.lastActionIdSeen) {
       state.lastActionIdSeen = action.id;
       state.isSubmittingVote = false;
+      state.isUndoingVote = false;
+      state.myVoteKey = null;
+      state.myVoteActionId = null;
+      cancelFinalizeCountdown();
       const eligible = action.eligibleIds || {};
       if (eligible[state.clientId]) {
         vibrate(45);
       }
     } else if (status !== ROOM_STATUS.voting) {
       state.isSubmittingVote = false;
+      state.isUndoingVote = false;
+      state.myVoteKey = null;
+      state.myVoteActionId = null;
+      cancelFinalizeCountdown();
     }
 
     // Switch active panel
@@ -721,6 +742,8 @@
 
     const isEligible = Boolean(eligibleMap[state.clientId]);
     const hasVoted = Boolean(votedMap[state.clientId]);
+    const allVoted = totalEligible > 0 && votedCount === totalEligible;
+    const canUndo = hasVoted && state.myVoteActionId === action.id && Boolean(state.myVoteKey);
 
     el.votingTitle.textContent = isTeamVote ? "Bỏ phiếu lập đội" : "Làm nhiệm vụ";
     el.votingProgress.textContent = `${votedCount} / ${totalEligible}`;
@@ -743,6 +766,8 @@
     if (isEligible && !hasVoted) {
       el.votingButtons.classList.remove("hidden");
       el.votingWait.classList.add("hidden");
+      el.votingCountdown.classList.add("hidden");
+      el.btnUndoVote.classList.add("hidden");
       el.btnVotePositive.disabled = state.isSubmittingVote;
       el.btnVoteNegative.disabled = state.isSubmittingVote;
     } else {
@@ -752,11 +777,20 @@
         el.votingWaitTitle.textContent = isTeamVote
           ? "Lượt bỏ phiếu đang diễn ra"
           : "Bạn không tham gia nhiệm vụ lần này";
-        el.votingWaitSub.textContent = "Đang chờ mọi người hoàn tất để xem kết quả...";
+        el.votingWaitSub.textContent = allVoted
+          ? "Mọi người đã chọn xong!"
+          : "Đang chờ mọi người hoàn tất để xem kết quả...";
       } else {
         el.votingWaitTitle.textContent = "Đã ghi nhận phiếu của bạn";
-        el.votingWaitSub.textContent = "Đang chờ những người còn lại hoàn tất...";
+        el.votingWaitSub.textContent = allVoted
+          ? "Đã đủ phiếu — bạn vẫn kịp hoàn tác nếu bấm nhầm."
+          : "Đang chờ những người còn lại (bạn vẫn có thể chọn lại).";
       }
+
+      el.votingCountdown.classList.toggle("hidden", !allVoted);
+      el.btnUndoVote.classList.toggle("hidden", !canUndo);
+      el.btnUndoVote.classList.toggle("is-urgent", allVoted && canUndo);
+      el.btnUndoVote.disabled = state.isUndoingVote;
     }
 
     el.votingHostControls.classList.toggle("hidden", !host);
@@ -969,19 +1003,7 @@
           };
         }
 
-        const votedMap = current.voted || {};
-        const allVoted = remaining.every((id) => votedMap[id] === true);
-        if (allVoted && current.votes) {
-          const outcome = computeOutcome(current.type, current.votes);
-          return {
-            id: current.id,
-            type: current.type,
-            status: ROOM_STATUS.result,
-            outcome,
-            finishedAt: Date.now()
-          };
-        }
-
+        // Let checkAndFinalizeVoteIfReady trigger the 3-second countdown cleanly
         return current;
       });
 
@@ -1015,9 +1037,13 @@
           ? "success"
           : "fail";
 
-    // Use a random detached key so voter identity is never paired with vote value
+    // Use a random detached key so voter identity is never paired with vote value.
+    // Keep it in local tab memory only so this player can undo their own vote.
     const basePath = `rooms/${state.activeRoomId}/currentAction`;
     const randomVoteKey = state.db.ref(`${basePath}/votes`).push().key;
+
+    state.myVoteKey = randomVoteKey;
+    state.myVoteActionId = action.id;
 
     try {
       const updates = {};
@@ -1026,6 +1052,8 @@
       await state.db.ref().update(updates);
     } catch (err) {
       console.error("Submit vote error:", err);
+      state.myVoteKey = null;
+      state.myVoteActionId = null;
       state.isSubmittingVote = false;
       el.btnVotePositive.disabled = false;
       el.btnVoteNegative.disabled = false;
@@ -1033,30 +1061,98 @@
     }
   }
 
-  function checkAndFinalizeVoteIfReady(roomId, room) {
+  async function handleUndoVote() {
+    if (!state.activeRoomId || !state.room || state.isUndoingVote) return;
+    const action = state.room.currentAction;
+    if (!action || action.status !== ROOM_STATUS.voting) return;
+    if (!state.myVoteKey || state.myVoteActionId !== action.id) return;
+
+    state.isUndoingVote = true;
+    el.btnUndoVote.disabled = true;
+    vibrate(25);
+
+    const voteKeyToRemove = state.myVoteKey;
+    const basePath = `rooms/${state.activeRoomId}/currentAction`;
+
+    // Optimistically stop local countdown immediately
+    cancelFinalizeCountdown();
+
+    try {
+      const updates = {};
+      updates[`${basePath}/voted/${state.clientId}`] = null;
+      updates[`${basePath}/votes/${voteKeyToRemove}`] = null;
+      await state.db.ref().update(updates);
+
+      state.myVoteKey = null;
+      state.myVoteActionId = null;
+      state.isSubmittingVote = false;
+      state.isUndoingVote = false;
+      showToast("Đã hoàn tác — bạn có thể chọn lại.");
+    } catch (err) {
+      console.error("Undo vote error:", err);
+      state.isUndoingVote = false;
+      el.btnUndoVote.disabled = false;
+      showToast("Không hoàn tác được (có thể đã chốt kết quả).", "error");
+    }
+  }
+
+  function cancelFinalizeCountdown() {
     clearTimeout(state.finalizeTimer);
     state.finalizeTimer = null;
+    clearInterval(state.countdownInterval);
+    state.countdownInterval = null;
+    state.countdownActionId = null;
+    state.finalizeDeadline = 0;
+  }
 
+  function updateCountdownDisplay() {
+    if (!state.finalizeDeadline) return;
+    const remainingMs = Math.max(0, state.finalizeDeadline - Date.now());
+    const secondsLeft = Math.max(1, Math.ceil(remainingMs / 1000));
+    el.votingCountdownSec.textContent = String(secondsLeft);
+  }
+
+  function checkAndFinalizeVoteIfReady(roomId, room) {
     const action = room && room.currentAction;
-    if (!action || action.status !== ROOM_STATUS.voting) return;
+    if (!action || action.status !== ROOM_STATUS.voting) {
+      cancelFinalizeCountdown();
+      return;
+    }
 
     const eligibleList = Object.keys(action.eligibleIds || {});
-    if (eligibleList.length === 0) return;
+    if (eligibleList.length === 0) {
+      cancelFinalizeCountdown();
+      return;
+    }
 
     const votedMap = action.voted || {};
     const allVoted = eligibleList.every((id) => votedMap[id] === true);
-    if (!allVoted) return;
+    if (!allVoted) {
+      cancelFinalizeCountdown();
+      return;
+    }
 
     const expectedActionId = action.id;
 
-    // Host finalizes immediately; non-host acts as fallback if Host briefly disconnected
-    if (isHost(room)) {
-      finalizeVoteTransaction(roomId, expectedActionId);
-    } else {
-      state.finalizeTimer = setTimeout(() => {
-        finalizeVoteTransaction(roomId, expectedActionId);
-      }, 1500);
+    // Avoid resetting the 3-second countdown on unrelated DB updates (like presence dots)
+    if (state.countdownActionId === expectedActionId && state.finalizeDeadline > 0) {
+      return;
     }
+
+    cancelFinalizeCountdown();
+    state.countdownActionId = expectedActionId;
+    state.finalizeDeadline = Date.now() + FINALIZE_DELAY_MS;
+    el.votingCountdown.classList.remove("hidden");
+    updateCountdownDisplay();
+
+    state.countdownInterval = setInterval(updateCountdownDisplay, 200);
+
+    // Host finalizes right after 3s; non-host acts as fallback (+1.5s) if Host briefly disconnected
+    const waitMs = isHost(room) ? FINALIZE_DELAY_MS : FINALIZE_DELAY_MS + 1500;
+    state.finalizeTimer = setTimeout(() => {
+      cancelFinalizeCountdown();
+      finalizeVoteTransaction(roomId, expectedActionId);
+    }, waitMs);
   }
 
   async function finalizeVoteTransaction(roomId, expectedActionId) {
@@ -1148,16 +1244,7 @@
           if (remaining.length === 0) {
             return { id: generateActionId(), status: ROOM_STATUS.idle };
           }
-          const votedMap = current.voted || {};
-          if (remaining.every((id) => votedMap[id] === true) && current.votes) {
-            return {
-              id: current.id,
-              type: current.type,
-              status: ROOM_STATUS.result,
-              outcome: computeOutcome(current.type, current.votes),
-              finishedAt: Date.now()
-            };
-          }
+          // Let checkAndFinalizeVoteIfReady trigger the 3-second countdown cleanly
           return current;
         });
       }

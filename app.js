@@ -1,12 +1,6 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEYS = {
-    clientId: "avalon_client_id",
-    playerName: "avalon_player_name",
-    activeRoomId: "avalon_active_room_id"
-  };
-
   const ROOM_STATUS = {
     idle: "idle",
     questSelect: "quest_select",
@@ -22,9 +16,9 @@
   const state = {
     db: null,
     connected: false,
-    clientId: getOrCreateClientId(),
-    playerName: localStorage.getItem(STORAGE_KEYS.playerName) || "",
-    activeRoomId: localStorage.getItem(STORAGE_KEYS.activeRoomId) || "",
+    clientId: generateClientId(),
+    playerName: "",
+    activeRoomId: "",
     pendingJoinRoomId: null,
     pendingJoinRoomName: "",
     roomsCache: {},
@@ -145,13 +139,7 @@
 
     setupConnectionListener();
     startLobbyListener();
-
-    // Auto-rejoin previous room after refresh or sudden disconnect
-    if (state.activeRoomId) {
-      attemptAutoRejoin(state.activeRoomId);
-    } else {
-      showScreen("lobby");
-    }
+    showScreen("lobby");
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && state.activeRoomId && state.db) {
@@ -176,31 +164,20 @@
     return true;
   }
 
-  function getOrCreateClientId() {
-    let id = localStorage.getItem(STORAGE_KEYS.clientId);
-    if (!id) {
-      if (window.crypto && typeof window.crypto.randomUUID === "function") {
-        id = "p_" + window.crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-      } else {
-        id = "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-      }
-      localStorage.setItem(STORAGE_KEYS.clientId, id);
+  function generateClientId() {
+    // Unique per tab/page load so each browser tab acts as an independent player
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return "p_" + window.crypto.randomUUID().replace(/-/g, "").slice(0, 16);
     }
-    return id;
+    return "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   }
 
   function savePlayerName(name) {
     state.playerName = name;
-    localStorage.setItem(STORAGE_KEYS.playerName, name);
   }
 
   function saveActiveRoomId(roomId) {
     state.activeRoomId = roomId || "";
-    if (roomId) {
-      localStorage.setItem(STORAGE_KEYS.activeRoomId, roomId);
-    } else {
-      localStorage.removeItem(STORAGE_KEYS.activeRoomId);
-    }
   }
 
   /* -------------------- Events -------------------- */
@@ -354,24 +331,16 @@
   }
 
   function onRoomCardClick(roomId, room) {
-    // If this device is already a player in the room, rejoin directly without re-asking name
-    if (room.players && room.players[state.clientId]) {
-      const savedName = room.players[state.clientId].name || state.playerName;
-      if (savedName) savePlayerName(savedName);
-      enterRoom(roomId, savedName, false);
-      return;
-    }
-
     state.pendingJoinRoomId = roomId;
     state.pendingJoinRoomName = room.name || "Phòng Avalon";
     el.joinRoomSubtitle.textContent = `Vào phòng "${state.pendingJoinRoomName}". Nhập tên hiển thị của bạn.`;
-    el.inputJoinName.value = state.playerName || "";
+    el.inputJoinName.value = "";
     toggleModal(el.modalJoin, true);
     setTimeout(() => el.inputJoinName.focus(), 80);
   }
 
   function openCreateModal() {
-    el.inputCreateName.value = state.playerName || "";
+    el.inputCreateName.value = "";
     el.inputCreateRoom.value = "";
     toggleModal(el.modalCreate, true);
     setTimeout(() => el.inputCreateName.focus(), 80);
@@ -439,38 +408,6 @@
     state.pendingJoinRoomId = null;
 
     await enterRoom(roomId, playerName, true);
-  }
-
-  async function attemptAutoRejoin(roomId) {
-    try {
-      const snap = await state.db.ref(`rooms/${roomId}`).once("value");
-      const room = snap.val();
-      if (!room) {
-        saveActiveRoomId("");
-        showScreen("lobby");
-        showToast("Phòng trước đó đã được đóng.");
-        return;
-      }
-
-      const existingPlayer = room.players && room.players[state.clientId];
-      if (!existingPlayer) {
-        saveActiveRoomId("");
-        showScreen("lobby");
-        return;
-      }
-
-      if (existingPlayer.name) {
-        savePlayerName(existingPlayer.name);
-      }
-
-      subscribeToRoom(roomId);
-      registerPresence(roomId);
-      showScreen("room");
-      showToast("Đã tự động kết nối lại vào phòng cũ!", "success");
-    } catch (err) {
-      console.error("Auto rejoin error:", err);
-      showScreen("lobby");
-    }
   }
 
   async function enterRoom(roomId, playerName, isNewJoin) {

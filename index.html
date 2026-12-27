@@ -168,6 +168,12 @@
             <div class="spinner" aria-hidden="true"></div>
             <p id="voting-wait-title" class="wait-title">Đã ghi nhận phiếu của bạn</p>
             <p id="voting-wait-sub" class="muted small">Đang chờ những người còn lại hoàn tất...</p>
+            <div id="voting-countdown" class="countdown-banner hidden" role="status" aria-live="polite">
+              Đang chốt kết quả sau <strong id="voting-countdown-sec">3</strong>s...
+            </div>
+            <button id="btn-undo-vote" class="btn btn-undo btn-block hidden" type="button">
+              ↺ Chọn lại (Hoàn tác)
+            </button>
           </div>
 
           <div id="voting-host-controls" class="host-inline-bar hidden">
